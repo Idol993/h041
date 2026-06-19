@@ -1,0 +1,5 @@
+﻿index,seed,width,height,num_rooms,num_treasure,num_dead_ends,total_corridor_length,avg_corridor_length,score,map_coverage,txt_path,png_path,json_path
+1,8019,80,60,12,2,0,404,36.73,95.0,0.3115,batch\dungeon_20260620_032518_seed8019.txt,batch\dungeon_20260620_032518_seed8019.png,batch\dungeon_20260620_032518_seed8019.json
+2,15938,80,60,12,2,0,331,30.09,95.0,0.28,batch\dungeon_20260620_032518_seed15938.txt,batch\dungeon_20260620_032518_seed15938.png,batch\dungeon_20260620_032518_seed15938.json
+3,23857,80,60,12,2,0,324,29.45,95.0,0.2629,batch\dungeon_20260620_032518_seed23857.txt,batch\dungeon_20260620_032518_seed23857.png,batch\dungeon_20260620_032518_seed23857.json
+4,47614,80,60,12,3,0,331,30.09,100.0,0.3137,batch\dungeon_20260620_032518_seed47614.txt,batch\dungeon_20260620_032518_seed47614.png,batch\dungeon_20260620_032518_seed47614.json

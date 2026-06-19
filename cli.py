@@ -15,13 +15,15 @@ from rich.panel import Panel
 from rich.table import Table
 
 from exporter import (
+    GalleryItem,
+    export_gallery_html,
     export_json,
     export_manifest_csv,
     export_manifest_json,
     export_png,
     export_txt,
 )
-from generator import DungeonQuality, RoomType, generate_dungeon
+from generator import DungeonQuality, RoomType, generate_dungeon, generate_dungeon_single
 
 console = Console()
 
@@ -30,7 +32,7 @@ def _make_filename(seed: int, ext: str, ts: str) -> str:
     return f"dungeon_{ts}_seed{seed}.{ext}"
 
 
-def _open_image(path: Path) -> None:
+def _open_file(path: Path) -> None:
     system = platform.system()
     try:
         if system == "Windows":
@@ -40,7 +42,7 @@ def _open_image(path: Path) -> None:
         else:
             subprocess.run(["xdg-open", str(path)], check=False)
     except Exception:
-        console.print(f"[yellow]Could not open image automatically. File saved at: {path}[/yellow]")
+        console.print(f"[yellow]Could not open automatically: {path}[/yellow]")
 
 
 def _room_type_counts(dungeon) -> dict[str, int]:
@@ -110,7 +112,7 @@ def _print_saved(paths: dict[str, str | None], show: bool) -> None:
     if paths["png"]:
         console.print(f"[green]PNG saved:[/green] {paths['png']}")
         if show:
-            _open_image(Path(paths["png"]))
+            _open_file(Path(paths["png"]))
     if paths["json"]:
         console.print(f"[green]JSON saved:[/green] {paths['json']}")
 
@@ -142,14 +144,14 @@ def _make_manifest_entry(
 def _print_filter_summary(
     discarded: Counter,
     kept: int,
-    total_attempted: int,
 ) -> None:
-    if total_attempted == 0:
+    total_attempts = kept + sum(discarded.values())
+    if total_attempts == 0:
         return
-    table = Table(title="Filter Results")
+    table = Table(title="Generation & Filter Statistics")
     table.add_column("Item", style="bold")
     table.add_column("Count")
-    table.add_row("Target", str(kept + sum(discarded.values()) if kept else total_attempted))
+    table.add_row("Total Attempts", str(total_attempts))
     table.add_row("[green]Kept[/green]", f"[bold green]{kept}[/bold green]")
     table.add_row("[red]Discarded[/red]", f"[bold red]{sum(discarded.values())}[/bold red]")
     for reason, count in discarded.most_common():
@@ -168,20 +170,41 @@ def main() -> None:
 @click.option("--height", default=60, type=int, help="Map height in cells")
 @click.option("--rooms", default=10, type=int, help="Target number of rooms (affects BSP splitting)")
 @click.option("--seed", default=None, type=int, help="Random seed for reproducibility")
-@click.option("--output", default=None, type=click.Path(), help="Output directory (single: ./output, batch: ./batch)")
+@click.option(
+    "--output",
+    default=None,
+    type=click.Path(),
+    help="Output directory (single: ./output, batch: ./batch)",
+)
 @click.option("--no-png", is_flag=True, default=False, help="Skip PNG generation, only output TXT")
-@click.option("--show", is_flag=True, default=False, help="Open PNG in system viewer after generation")
+@click.option("--show", is_flag=True, default=False, help="Open PNG / gallery in system viewer")
 @click.option("--count", default=1, type=int, help="Number of dungeons to generate (batch mode)")
 @click.option("--min-rooms", default=None, type=int, help="Discard maps with fewer rooms than this")
 @click.option("--max-dead-ends", default=None, type=int, help="Discard maps with more dead ends than this")
-@click.option("--min-corridor-length", default=None, type=int, help="Discard maps with shorter total corridor length")
-@click.option("--json", "export_json_flag", is_flag=True, default=False, help="Also export JSON data for game editors")
+@click.option(
+    "--min-corridor-length",
+    default=None,
+    type=int,
+    help="Discard maps with shorter total corridor length",
+)
+@click.option(
+    "--json",
+    "export_json_flag",
+    is_flag=True,
+    default=False,
+    help="Also export JSON data for game editors",
+)
 @click.option(
     "--index/--no-index",
     default=True,
     help="Output index manifest (CSV + JSON) in batch mode (default: on)",
 )
-@click.option("--max-retries", default=200, type=int, help="Max generation attempts per dungeon")
+@click.option(
+    "--gallery/--no-gallery",
+    default=True,
+    help="Output interactive HTML gallery in batch mode (default: on)",
+)
+@click.option("--max-retries", default=500, type=int, help="Max total generation attempts")
 def generate(
     width: int,
     height: int,
@@ -196,12 +219,11 @@ def generate(
     min_corridor_length: int | None,
     export_json_flag: bool,
     index: bool,
+    gallery: bool,
     max_retries: int,
 ) -> None:
     """Generate dungeon level(s) using BSP algorithm"""
-    has_filters = any(
-        x is not None for x in (min_rooms, max_dead_ends, min_corridor_length)
-    )
+    has_filters = any(x is not None for x in (min_rooms, max_dead_ends, min_corridor_length))
 
     is_batch = count > 1
 
@@ -226,14 +248,14 @@ def generate(
         )
 
         kept_entries: list[dict[str, Any]] = []
+        gallery_items: list[GalleryItem] = []
         discarded: Counter = Counter()
         kept_count = 0
         attempt = 0
-        max_total_attempts = count * max_retries
 
         base_rng = np.random.default_rng(seed if seed is not None else None)
 
-        while kept_count < count and attempt < max_total_attempts:
+        while kept_count < count and attempt < max_retries:
             attempt += 1
             s = (
                 seed + attempt * 7919
@@ -242,7 +264,7 @@ def generate(
             )
 
             try:
-                dungeon, quality = generate_dungeon(
+                result = generate_dungeon_single(
                     width,
                     height,
                     rooms,
@@ -250,46 +272,72 @@ def generate(
                     min_rooms=min_rooms,
                     max_dead_ends=max_dead_ends,
                     min_corridor_length=min_corridor_length,
-                    max_retries=max_retries,
                 )
             except Exception as exc:
-                discarded[f"exception ({exc})"] += 1
+                discarded[f"exception: {type(exc).__name__}"] += 1
                 continue
 
-            failed_reason: str | None = None
-            if min_rooms is not None and len(dungeon.rooms) < min_rooms:
-                failed_reason = f"rooms<{min_rooms} ({len(dungeon.rooms)})"
-            elif max_dead_ends is not None and quality.num_dead_ends > max_dead_ends:
-                failed_reason = f"dead_ends>{max_dead_ends} ({quality.num_dead_ends})"
-            elif (
-                min_corridor_length is not None
-                and quality.total_corridor_length < min_corridor_length
-            ):
-                failed_reason = (
-                    f"corridor<{min_corridor_length} ({quality.total_corridor_length})"
-                )
-
-            if failed_reason is not None:
-                discarded[failed_reason] += 1
+            if not result.ok or result.dungeon is None or result.quality is None:
+                if result.reason:
+                    discarded[result.reason] += 1
+                else:
+                    discarded["unknown"] += 1
                 continue
+
+            dungeon = result.dungeon
+            quality = result.quality
 
             kept_count += 1
-            console.print(f"\n[bold magenta]--- Dungeon {kept_count}/{count} (attempt {attempt}) ---[/bold magenta]")
+            console.print(
+                f"\n[bold magenta]--- Dungeon {kept_count}/{count} "
+                f"(attempt {attempt}/{max_retries}) ---[/bold magenta]"
+            )
             console.print(
                 f"[bold cyan]Generating dungeon[/bold cyan]  "
                 f"size={width}x{height}  target_rooms≈{rooms}  seed={s}"
             )
             _print_dungeon_table(dungeon, quality)
+
             paths = _export_outputs(
                 dungeon, quality, base_output, ts_now, no_png, export_json_flag
             )
             _print_saved(paths, show=False)
-            kept_entries.append(
-                _make_manifest_entry(kept_count, dungeon, quality, paths)
-            )
 
-        if has_filters or kept_count < count:
-            _print_filter_summary(discarded, kept_count, attempt)
+            entry = _make_manifest_entry(kept_count, dungeon, quality, paths)
+            kept_entries.append(entry)
+
+            if gallery:
+                gallery_items.append(
+                    GalleryItem(
+                        seed=dungeon.seed,
+                        score=quality.score,
+                        num_rooms=len(dungeon.rooms),
+                        num_treasure=sum(
+                            1 for r in dungeon.rooms if r.room_type == RoomType.TREASURE
+                        ),
+                        num_dead_ends=quality.num_dead_ends,
+                        total_corridor_length=quality.total_corridor_length,
+                        avg_corridor_length=quality.avg_corridor_length,
+                        map_coverage=quality.map_coverage,
+                        width=dungeon.width,
+                        height=dungeon.height,
+                        txt_path=paths["txt"] or "",
+                        png_path=paths["png"],
+                        json_path=paths["json"],
+                        dungeon=dungeon if not no_png else None,
+                    )
+                )
+
+        if kept_count < count or discarded:
+            _print_filter_summary(discarded, kept_count)
+            if kept_count < count:
+                console.print(
+                    f"[yellow]Warning: only {kept_count}/{count} maps passed filters "
+                    f"after {attempt} attempts. "
+                    f"Try relaxing filters or increasing --max-retries.[/yellow]"
+                )
+
+        generated_files: list[Path] = []
 
         if index and kept_entries:
             csv_path = base_output / f"_index_{ts_now}.csv"
@@ -298,6 +346,7 @@ def generate(
             export_manifest_json(kept_entries, json_path)
             console.print(f"\n[cyan]Index CSV:[/cyan] {csv_path}")
             console.print(f"[cyan]Index JSON:[/cyan] {json_path}")
+            generated_files += [csv_path, json_path]
 
             score_table = Table(title="Top Scored Maps")
             score_table.add_column("Rank", style="bold")
@@ -306,9 +355,14 @@ def generate(
             score_table.add_column("Score", style="green")
             score_table.add_column("File")
             for i, entry in enumerate(
-                sorted(kept_entries, key=lambda e: e["score"], reverse=True)[:10], 1
+                sorted(kept_entries, key=lambda e: e["score"], reverse=True)[:10],
+                1,
             ):
-                fname = Path(entry["png_path"]).name if entry["png_path"] else Path(entry["txt_path"]).name
+                fname = (
+                    Path(entry["png_path"]).name
+                    if entry["png_path"]
+                    else Path(entry["txt_path"]).name
+                )
                 score_table.add_row(
                     str(i),
                     str(entry["seed"]),
@@ -318,12 +372,28 @@ def generate(
                 )
             console.print(score_table)
 
+        if gallery and gallery_items:
+            gallery_path = base_output / f"_gallery_{ts_now}.html"
+            export_gallery_html(
+                gallery_items,
+                gallery_path,
+                title=f"Dungeon Gallery {ts_now} ({kept_count} maps, {width}x{height})",
+            )
+            console.print(f"[cyan]HTML Gallery:[/cyan] {gallery_path}")
+            generated_files.append(gallery_path)
+
         console.print(
             Panel(
                 f"[bold green]Batch complete![/bold green]  "
                 f"{kept_count} dungeons saved to {base_output}"
             )
         )
+
+        if show and generated_files:
+            for gf in generated_files:
+                if gf.suffix == ".html":
+                    _open_file(gf)
+                    break
     else:
         if seed is None:
             seed = int(np.random.default_rng().integers(0, 2**31))
@@ -333,16 +403,40 @@ def generate(
             f"size={width}x{height}  target_rooms≈{rooms}  seed={seed}"
         )
 
-        dungeon, quality = generate_dungeon(
-            width,
-            height,
-            rooms,
-            seed,
-            min_rooms=min_rooms,
-            max_dead_ends=max_dead_ends,
-            min_corridor_length=min_corridor_length,
-            max_retries=max_retries,
-        )
+        discarded: Counter = Counter()
+        dungeon = None
+        quality = None
+        for attempt in range(max_retries):
+            s = seed + attempt * 7919
+            result = generate_dungeon_single(
+                width,
+                height,
+                rooms,
+                s,
+                min_rooms=min_rooms,
+                max_dead_ends=max_dead_ends,
+                min_corridor_length=min_corridor_length,
+            )
+            if result.ok and result.dungeon and result.quality:
+                dungeon = result.dungeon
+                quality = result.quality
+                dungeon.seed = seed
+                break
+            if result.reason:
+                discarded[result.reason] += 1
+
+        if dungeon is None or quality is None:
+            fallback_d, fallback_q = generate_dungeon(
+                width, height, rooms, seed, max_retries=max_retries
+            )
+            dungeon = fallback_d
+            quality = fallback_q
+            console.print(
+                f"[yellow]Warning: filters could not be satisfied; saved best-effort fallback.[/yellow]"
+            )
+
+        if has_filters and discarded:
+            _print_filter_summary(discarded, 1)
 
         _print_dungeon_table(dungeon, quality)
 
@@ -351,23 +445,6 @@ def generate(
             dungeon, quality, base_output, ts_now, no_png, export_json_flag
         )
         _print_saved(paths, show)
-
-        if has_filters:
-            failed: str | None = None
-            if min_rooms is not None and len(dungeon.rooms) < min_rooms:
-                failed = f"rooms<{min_rooms} ({len(dungeon.rooms)})"
-            elif max_dead_ends is not None and quality.num_dead_ends > max_dead_ends:
-                failed = f"dead_ends>{max_dead_ends} ({quality.num_dead_ends})"
-            elif (
-                min_corridor_length is not None
-                and quality.total_corridor_length < min_corridor_length
-            ):
-                failed = f"corridor<{min_corridor_length} ({quality.total_corridor_length})"
-            if failed:
-                console.print(
-                    f"[yellow]Warning: generated map did not pass filter: {failed} "
-                    f"(single-gen mode always saves)[/yellow]"
-                )
 
 
 if __name__ == "__main__":
