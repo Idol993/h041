@@ -1,0 +1,17 @@
+[project]
+name = "dungeon-gen"
+version = "0.1.0"
+description = "BSP dungeon level generator for Roguelike games"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "Pillow",
+    "click",
+    "rich",
+]
+
+[project.scripts]
+dungeon-gen = "cli:main"
+
+[tool.setuptools]
+py-modules = ["cli", "generator", "exporter"]
