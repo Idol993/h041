@@ -34,10 +34,18 @@ class Room:
                 result.add((self.x + dx, self.y + dy))
         return result
 
+    @property
+    def area(self) -> int:
+        return self.w * self.h
+
 
 @dataclass
 class Corridor:
     cells: set[tuple[int, int]] = field(default_factory=set)
+
+    @property
+    def length(self) -> int:
+        return len(self.cells)
 
 
 @dataclass
@@ -61,17 +69,39 @@ MIN_ROOM_H = 6
 MAX_ROOM_W = 16
 MAX_ROOM_H = 12
 MAX_DEPTH = 4
-MIN_SPLIT_SIZE = 16
+MIN_SPLIT_SIZE_BASE = 16
 
 
-def _split(rng: np.random.Generator, node: BSPNode) -> None:
-    if node.depth >= MAX_DEPTH:
+def _target_to_params(target_rooms: int, width: int, height: int) -> tuple[int, int, bool]:
+    target = max(2, target_rooms)
+    area_per_room_est = MIN_ROOM_W * MIN_ROOM_H * 2
+    total_area = width * height
+    max_possible = max(2, total_area // area_per_room_est)
+    effective_target = min(target, max_possible)
+
+    import math
+    min_depth = max(1, math.ceil(math.log2(max(2, effective_target))))
+    max_depth = max(min_depth, min(MAX_DEPTH, math.floor(math.log2(max(2, effective_target * 2)))))
+
+    split_factor = max(0.5, min(1.5, effective_target / max(2, max_possible)))
+    min_split_size = max(12, int(MIN_SPLIT_SIZE_BASE / split_factor))
+
+    return max_depth, min_split_size, False
+
+
+def _split(
+    rng: np.random.Generator,
+    node: BSPNode,
+    max_depth: int,
+    min_split_size: int,
+    force_all_leaves: bool,
+    target_leaves: int,
+) -> None:
+    if node.depth >= max_depth:
         return
-    if node.w < MIN_SPLIT_SIZE * 2 and node.h < MIN_SPLIT_SIZE * 2:
-        return
 
-    can_split_h = node.h >= MIN_SPLIT_SIZE * 2
-    can_split_v = node.w >= MIN_SPLIT_SIZE * 2
+    can_split_h = node.h >= min_split_size * 2
+    can_split_v = node.w >= min_split_size * 2
 
     if not can_split_h and not can_split_v:
         return
@@ -84,24 +114,34 @@ def _split(rng: np.random.Generator, node: BSPNode) -> None:
         horizontal = False
 
     if horizontal:
-        min_pos = MIN_SPLIT_SIZE
-        max_pos = node.h - MIN_SPLIT_SIZE
+        min_pos = min_split_size
+        max_pos = node.h - min_split_size
         if max_pos <= min_pos:
             return
         split = int(rng.integers(min_pos, max_pos + 1))
         node.left = BSPNode(node.x, node.y, node.w, split, node.depth + 1)
         node.right = BSPNode(node.x, node.y + split, node.w, node.h - split, node.depth + 1)
     else:
-        min_pos = MIN_SPLIT_SIZE
-        max_pos = node.w - MIN_SPLIT_SIZE
+        min_pos = min_split_size
+        max_pos = node.w - min_split_size
         if max_pos <= min_pos:
             return
         split = int(rng.integers(min_pos, max_pos + 1))
         node.left = BSPNode(node.x, node.y, split, node.h, node.depth + 1)
         node.right = BSPNode(node.x + split, node.y, node.w - split, node.h, node.depth + 1)
 
-    _split(rng, node.left)
-    _split(rng, node.right)
+    _split(rng, node.left, max_depth, min_split_size, force_all_leaves, target_leaves)
+    _split(rng, node.right, max_depth, min_split_size, force_all_leaves, target_leaves)
+
+    if force_all_leaves and node.depth == max_depth - 1:
+        return
+
+    if node.depth < max_depth - 1:
+        current_leaves = len(_collect_leaves(node))
+        if current_leaves < target_leaves:
+            child_to_split = node.left if (node.left and node.left.is_leaf and rng.random() < 0.5) else node.right
+            if child_to_split and child_to_split.is_leaf:
+                _split(rng, child_to_split, max_depth, min_split_size, False, target_leaves)
 
 
 def _generate_room(rng: np.random.Generator, node: BSPNode) -> Room:
@@ -115,8 +155,15 @@ def _generate_room(rng: np.random.Generator, node: BSPNode) -> Room:
 
     w = int(rng.integers(MIN_ROOM_W, max_w + 1))
     h = int(rng.integers(MIN_ROOM_H, max_h + 1))
-    x = int(rng.integers(node.x + margin, node.x + node.w - w - margin + 1))
-    y = int(rng.integers(node.y + margin, node.y + node.h - h - margin + 1))
+    max_x = node.x + node.w - w - margin
+    max_y = node.y + node.h - h - margin
+    if max_x < node.x + margin:
+        max_x = node.x + margin
+    if max_y < node.y + margin:
+        max_y = node.y + margin
+
+    x = int(rng.integers(node.x + margin, max_x + 1)) if max_x >= node.x + margin else node.x + margin
+    y = int(rng.integers(node.y + margin, max_y + 1)) if max_y >= node.y + margin else node.y + margin
 
     x = max(node.x + margin, min(x, node.x + node.w - w - margin))
     y = max(node.y + margin, min(y, node.y + node.h - h - margin))
@@ -126,7 +173,15 @@ def _generate_room(rng: np.random.Generator, node: BSPNode) -> Room:
 
 def _assign_rooms(rng: np.random.Generator, node: BSPNode) -> None:
     if node.is_leaf:
-        node.room = _generate_room(rng, node)
+        try:
+            node.room = _generate_room(rng, node)
+        except Exception:
+            node.room = Room(
+                node.x + 1,
+                node.y + 1,
+                max(MIN_ROOM_W, node.w - 2),
+                max(MIN_ROOM_H, node.h - 2),
+            )
         return
     if node.left:
         _assign_rooms(rng, node.left)
@@ -137,7 +192,7 @@ def _assign_rooms(rng: np.random.Generator, node: BSPNode) -> None:
 def _collect_leaves(node: BSPNode) -> list[BSPNode]:
     if node.is_leaf:
         return [node]
-    result = []
+    result: list[BSPNode] = []
     if node.left:
         result.extend(_collect_leaves(node.left))
     if node.right:
@@ -148,7 +203,7 @@ def _collect_leaves(node: BSPNode) -> list[BSPNode]:
 def _max_depth_leaf(node: BSPNode) -> Optional[BSPNode]:
     if node.is_leaf:
         return node
-    candidates = []
+    candidates: list[BSPNode] = []
     if node.left:
         c = _max_depth_leaf(node.left)
         if c:
@@ -199,10 +254,9 @@ def _connect_siblings(rng: np.random.Generator, node: BSPNode) -> list[Corridor]
     return corridors
 
 
-def _check_connectivity(rooms: list[Room], corridors: list[Corridor], width: int, height: int) -> bool:
-    if len(rooms) <= 1:
-        return True
-
+def _build_floor_graph(
+    rooms: list[Room], corridors: list[Corridor]
+) -> tuple[set[tuple[int, int]], dict[tuple[int, int], set[tuple[int, int]]]]:
     floor_cells: set[tuple[int, int]] = set()
     for room in rooms:
         floor_cells |= room.cells
@@ -218,6 +272,14 @@ def _check_connectivity(rooms: list[Room], corridors: list[Corridor], width: int
             neighbor = (cx + dx, cy + dy)
             if neighbor in floor_cells:
                 adj[cell].add(neighbor)
+    return floor_cells, adj
+
+
+def _check_connectivity(rooms: list[Room], corridors: list[Corridor]) -> bool:
+    if len(rooms) <= 1:
+        return True
+
+    floor_cells, adj = _build_floor_graph(rooms, corridors)
 
     start = rooms[0].center
     if start not in adj:
@@ -247,6 +309,83 @@ def _check_connectivity(rooms: list[Room], corridors: list[Corridor], width: int
 
 
 @dataclass
+class DungeonQuality:
+    num_rooms: int
+    num_treasure: int
+    num_corridors: int
+    total_corridor_length: int
+    avg_corridor_length: float
+    num_dead_ends: int
+    room_area_total: int
+    room_area_avg: float
+    map_coverage: float
+    score: float
+
+
+def _count_dead_ends(
+    rooms: list[Room], corridors: list[Corridor]
+) -> int:
+    floor_cells, adj = _build_floor_graph(rooms, corridors)
+
+    room_cell_set: set[tuple[int, int]] = set()
+    for room in rooms:
+        room_cell_set |= room.cells
+
+    corridor_only = floor_cells - room_cell_set
+    dead_ends = 0
+    for cell in corridor_only:
+        neighbor_count = len(adj[cell])
+        if neighbor_count == 1:
+            dead_ends += 1
+    return dead_ends
+
+
+def evaluate_quality(
+    dungeon: "DungeonMap",
+) -> DungeonQuality:
+    num_rooms = len(dungeon.rooms)
+    num_treasure = sum(1 for r in dungeon.rooms if r.room_type == RoomType.TREASURE)
+    num_corridors = len(dungeon.corridors)
+    total_corridor_length = sum(c.length for c in dungeon.corridors)
+    avg_corridor_length = total_corridor_length / num_corridors if num_corridors > 0 else 0.0
+    num_dead_ends = _count_dead_ends(dungeon.rooms, dungeon.corridors)
+    room_area_total = sum(r.area for r in dungeon.rooms)
+    room_area_avg = room_area_total / num_rooms if num_rooms > 0 else 0.0
+
+    total_area = dungeon.width * dungeon.height
+    floor_count = room_area_total + sum(
+        len(c.cells - set().union(*[r.cells for r in dungeon.rooms])) for c in dungeon.corridors
+    )
+    corridor_overlap: set[tuple[int, int]] = set()
+    for r in dungeon.rooms:
+        corridor_overlap |= r.cells
+    unique_corridor = 0
+    for c in dungeon.corridors:
+        unique_corridor += len(c.cells - corridor_overlap)
+    map_coverage = (room_area_total + unique_corridor) / total_area if total_area > 0 else 0.0
+
+    score = 0.0
+    score += min(num_rooms / 10.0, 1.0) * 25.0
+    score += min(avg_corridor_length / 10.0, 1.0) * 15.0
+    score += max(0.0, 1.0 - num_dead_ends / max(1, num_rooms * 2)) * 20.0
+    score += min(num_treasure / 3.0, 1.0) * 15.0
+    score += min(map_coverage / 0.25, 1.0) * 25.0
+
+    return DungeonQuality(
+        num_rooms=num_rooms,
+        num_treasure=num_treasure,
+        num_corridors=num_corridors,
+        total_corridor_length=total_corridor_length,
+        avg_corridor_length=round(avg_corridor_length, 2),
+        num_dead_ends=num_dead_ends,
+        room_area_total=room_area_total,
+        room_area_avg=round(room_area_avg, 2),
+        map_coverage=round(map_coverage, 4),
+        score=round(score, 2),
+    )
+
+
+@dataclass
 class DungeonMap:
     width: int
     height: int
@@ -261,37 +400,146 @@ class DungeonMap:
     TREASURE = 3
     CORRIDOR = 4
 
+    @property
+    def start_room(self) -> Optional[Room]:
+        for r in self.rooms:
+            if r.room_type == RoomType.START:
+                return r
+        return None
 
-def generate_dungeon(width: int, height: int, rooms_hint: int, seed: int) -> DungeonMap:
-    rng = np.random.default_rng(seed)
+    @property
+    def treasure_rooms(self) -> list[Room]:
+        return [r for r in self.rooms if r.room_type == RoomType.TREASURE]
 
-    for _ in range(50):
-        root = BSPNode(0, 0, width, height)
-        _split(rng, root)
-        _assign_rooms(rng, root)
-        leaves = _collect_leaves(root)
-        corridors = _connect_siblings(rng, root)
 
-        if len(leaves) < 2:
-            continue
+def _assign_room_types(
+    rng: np.random.Generator,
+    root: BSPNode,
+    rooms: list[Room],
+) -> None:
+    deepest = _max_depth_leaf(root)
+    if deepest and deepest.room:
+        deepest.room.room_type = RoomType.START
 
-        rooms = [leaf.room for leaf in leaves if leaf.room is not None]
-
-        deepest = _max_depth_leaf(root)
-        if deepest and deepest.room:
-            deepest.room.room_type = RoomType.START
-
-        non_start = [r for r in rooms if r.room_type != RoomType.START]
+    non_start = [r for r in rooms if r.room_type != RoomType.START]
+    if non_start:
         treasure_count = int(rng.integers(2, 4))
         treasure_count = min(treasure_count, len(non_start))
         treasure_indices = rng.choice(len(non_start), size=treasure_count, replace=False)
         for idx in treasure_indices:
             non_start[idx].room_type = RoomType.TREASURE
 
-        if _check_connectivity(rooms, corridors, width, height):
-            break
-    else:
-        pass
+
+def generate_dungeon(
+    width: int,
+    height: int,
+    rooms_hint: int,
+    seed: int,
+    *,
+    min_rooms: int | None = None,
+    max_dead_ends: int | None = None,
+    min_corridor_length: int | None = None,
+    max_retries: int = 50,
+) -> tuple[DungeonMap, DungeonQuality]:
+    target_rooms = max(2, rooms_hint)
+
+    for attempt in range(max_retries):
+        rng = np.random.default_rng(seed + attempt * 7919)
+        max_depth, min_split_size, force_all_leaves = _target_to_params(target_rooms, width, height)
+
+        root = BSPNode(0, 0, width, height)
+        _split(rng, root, max_depth, min_split_size, force_all_leaves, target_rooms)
+
+        all_leaves = _collect_leaves(root)
+
+        while len(all_leaves) < max(2, target_rooms - 1):
+            grew = False
+            for leaf in list(all_leaves):
+                if len(_collect_leaves(root)) >= target_rooms:
+                    break
+                can_h = leaf.h >= MIN_SPLIT_SIZE_BASE * 2
+                can_v = leaf.w >= MIN_SPLIT_SIZE_BASE * 2
+                if not (can_h or can_v):
+                    continue
+                if rng.random() < 0.7:
+                    _split(rng, leaf, MAX_DEPTH, MIN_SPLIT_SIZE_BASE, False, target_rooms)
+                    grew = True
+            if not grew:
+                break
+            all_leaves = _collect_leaves(root)
+
+        all_leaves = _collect_leaves(root)
+
+        _assign_rooms(rng, root)
+
+        valid_leaves = [l for l in all_leaves if l.room is not None]
+        if len(valid_leaves) < 2:
+            continue
+
+        corridors = _connect_siblings(rng, root)
+
+        rooms = [leaf.room for leaf in valid_leaves if leaf.room is not None]
+
+        _assign_room_types(rng, root, rooms)
+
+        if not _check_connectivity(rooms, corridors):
+            continue
+
+        if min_rooms is not None and len(rooms) < min_rooms:
+            continue
+
+        quality = evaluate_quality(
+            DungeonMap(width, height, rooms, corridors, np.empty((0, 0)), seed)
+        )
+
+        if max_dead_ends is not None and quality.num_dead_ends > max_dead_ends:
+            continue
+
+        if min_corridor_length is not None and quality.total_corridor_length < min_corridor_length:
+            continue
+
+        grid = np.full((height, width), DungeonMap.WALL, dtype=np.int8)
+        for room in rooms:
+            for dy in range(room.h):
+                for dx in range(room.w):
+                    y = room.y + dy
+                    x = room.x + dx
+                    if 0 <= y < height and 0 <= x < width:
+                        if room.room_type == RoomType.START:
+                            grid[y, x] = DungeonMap.START
+                        elif room.room_type == RoomType.TREASURE:
+                            grid[y, x] = DungeonMap.TREASURE
+                        else:
+                            grid[y, x] = DungeonMap.FLOOR
+        for corridor in corridors:
+            for cx, cy in corridor.cells:
+                if 0 <= cy < height and 0 <= cx < width:
+                    if grid[cy, cx] == DungeonMap.WALL:
+                        grid[cy, cx] = DungeonMap.CORRIDOR
+
+        dungeon = DungeonMap(
+            width=width,
+            height=height,
+            rooms=rooms,
+            corridors=corridors,
+            grid=grid,
+            seed=seed,
+        )
+
+        final_quality = evaluate_quality(dungeon)
+        return dungeon, final_quality
+
+    rng = np.random.default_rng(seed)
+    root = BSPNode(0, 0, width, height)
+    max_depth, min_split_size, force_all = _target_to_params(target_rooms, width, height)
+    _split(rng, root, max_depth, min_split_size, force_all, target_rooms)
+    _assign_rooms(rng, root)
+    leaves = _collect_leaves(root)
+    corridors = _connect_siblings(rng, root)
+    rooms = [leaf.room for leaf in leaves if leaf.room is not None]
+    if not rooms:
+        rooms = [Room(width // 4, height // 4, min(MAX_ROOM_W, width // 2), min(MAX_ROOM_H, height // 2))]
+    _assign_room_types(rng, root, rooms)
 
     grid = np.full((height, width), DungeonMap.WALL, dtype=np.int8)
     for room in rooms:
@@ -312,11 +560,5 @@ def generate_dungeon(width: int, height: int, rooms_hint: int, seed: int) -> Dun
                 if grid[cy, cx] == DungeonMap.WALL:
                     grid[cy, cx] = DungeonMap.CORRIDOR
 
-    return DungeonMap(
-        width=width,
-        height=height,
-        rooms=rooms,
-        corridors=corridors,
-        grid=grid,
-        seed=seed,
-    )
+    dungeon = DungeonMap(width=width, height=height, rooms=rooms, corridors=corridors, grid=grid, seed=seed)
+    return dungeon, evaluate_quality(dungeon)
