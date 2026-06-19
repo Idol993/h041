@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dungeon Gallery 20260620_034210 (4 maps, 80x60)</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background:#1e1e1e; color:#e0e0e0; margin:16px; }
+  h1 { color:#ffd700; font-size:1.3em; margin-bottom:8px; }
+  .meta-panel { background:#252535; border:1px solid #444; border-radius:6px; padding:12px 16px; margin-bottom:12px; }
+  .meta-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:6px 20px; }
+  .ml { color:#888; font-size:0.8em; display:block; }
+  .mv { color:#e0e0e0; font-size:0.9em; }
+  .tag { display:inline-block; background:#333; border:1px solid #555; border-radius:3px; padding:1px 6px; margin:2px 4px 2px 0; font-size:0.78em; color:#ccc; }
+  .toolbar { margin-bottom:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .toolbar label { color:#aaa; font-size:0.85em; }
+  .toolbar button { background:#333; color:#eee; border:1px solid #555; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:0.85em; }
+  .toolbar button:hover { background:#444; }
+  .toolbar button.active { background:#0080ff; border-color:#0080ff; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border:1px solid #333; padding:6px 10px; text-align:left; font-size:0.85em; vertical-align:top; }
+  th { background:#2a2a2a; color:#ccc; cursor:pointer; user-select:none; position:sticky; top:0; z-index:2; }
+  th:hover { background:#333; }
+  tr.row { cursor:pointer; }
+  tr.row:nth-child(4n+1) { background:#262626; }
+  tr.row:hover { background:#2d3e50; }
+  tr.detail-row { display:none; }
+  tr.detail-row.visible { display:table-row; }
+  tr.detail-row td { padding:0; border:none; }
+  .detail-panel { display:none; background:#1a1a2e; padding:16px; border:1px solid #444; border-radius:6px; margin:4px 0; }
+  .detail-panel.open { display:block; }
+  .close-detail { float:right; background:#444; color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer; font-size:14px; line-height:24px; text-align:center; }
+  .close-detail:hover { background:#666; }
+  .detail-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; }
+  .detail-section h3 { color:#ffd700; font-size:0.85em; margin:0 0 6px 0; border-bottom:1px solid #444; padding-bottom:4px; }
+  .detail-row { display:flex; justify-content:space-between; padding:2px 0; font-size:0.82em; }
+  .detail-row.total { border-top:1px solid #555; font-weight:bold; margin-top:4px; padding-top:4px; }
+  .dl { color:#888; }
+  .dv { color:#e0e0e0; text-align:right; }
+  .dv.mono { font-family:monospace; }
+  .dv.small, .small { font-size:0.78em; word-break:break-all; }
+  .path-row { cursor:pointer; border-radius:3px; padding:2px 4px; }
+  .path-row:hover { background:#2a2a3e; }
+  .copyable { color:#88ccff; }
+  .hint { color:#666; font-weight:normal; font-size:0.75em; }
+  td.thumbcell { width:160px; }
+  .thumb { width:160px; height:auto; image-rendering:pixelated; border:1px solid #444; background:#2d2d2d; display:block; }
+  .thumb.no-png { width:160px; height:100px; display:flex; align-items:center; justify-content:center; color:#888; font-size:0.8em; }
+  td.seed { font-family:monospace; color:#88ccff; }
+  td.num { text-align:center; }
+  td.score.good { color:#7fff7f; font-weight:bold; }
+  td.score.mid { color:#ffd700; font-weight:bold; }
+  td.score.low { color:#ff7f7f; font-weight:bold; }
+  td.links { white-space:nowrap; }
+  a.flink { color:#88ccff; margin-right:8px; text-decoration:none; }
+  a.flink:hover { text-decoration:underline; }
+  .copied-toast { position:fixed; bottom:20px; right:20px; background:#0080ff; color:#fff; padding:8px 16px; border-radius:6px; font-size:0.85em; display:none; z-index:999; }
+</style>
+</head>
+<body>
+<h1>Dungeon Gallery 20260620_034210 (4 maps, 80x60) — 4 maps</h1>
+<div class="meta-panel">
+  <div class="meta-grid">
+    <div><span class="ml">Map Size</span><span class="mv">80 &times; 60</span></div>
+    <div><span class="ml">Target Rooms</span><span class="mv">12</span></div>
+    <div><span class="ml">Filters</span><span class="mv">min_rooms=10, max_dead_ends=2, min_corridor=200</span></div>
+    <div><span class="ml">Total Attempts</span><span class="mv">6</span></div>
+    <div><span class="ml">Kept / Discarded</span><span class="mv">4 / 2</span></div>
+    <div><span class="ml">Discard Reasons</span><span class="mv"><span class="tag">rooms&lt;10 (2): 2</span></span></div>
+  </div>
+</div>
+<div class="toolbar">
+  <span>Sort by:</span>
+  <button data-sort="score" class="sort-btn active">Score ↓</button>
+  <button data-sort="rooms" class="sort-btn">Rooms</button>
+  <button data-sort="treasure" class="sort-btn">Treasure</button>
+  <button data-sort="deadends" class="sort-btn">Dead Ends ↑</button>
+  <button data-sort="corridor" class="sort-btn">Corridor Len</button>
+  <button data-sort="seed" class="sort-btn">Seed</button>
+  <span style="margin-left:12px;">
+    <label>Min rooms: <input type="number" id="min-rooms" value="0" min="0" style="width:60px;"></label>
+    <label>Min score: <input type="number" id="min-score" value="0" min="0" max="100" step="0.1" style="width:60px;"></label>
+    <label>Max dead ends: <input type="number" id="max-deadends" value="" style="width:60px;"></label>
+    <button id="reset-filters">Reset</button>
+  </span>
+</div>
+<table id="gallery">
+  <thead>
+    <tr>
+      <th>Preview</th>
+      <th data-col="seed">Seed</th>
+      <th data-col="rooms">Rooms</th>
+      <th data-col="treasure">Treasure</th>
+      <th data-col="deadends">Dead Ends</th>
+      <th data-col="corridor">Corridor</th>
+      <th data-col="score">Score</th>
+      <th>Files</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr class="row"
+ data-score="95.0" data-rooms="12" data-treasure="2"
+ data-deadends="0" data-corridor="404"
+ data-seed="8019" data-coverage="0.3115" data-idx="0">
+  <td class="thumbcell"><a href="dungeon_20260620_034210_seed8019.png" target="_blank"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAIAAAB+RarbAAABfklEQVR4nOXaXY6CMBQF4MPJXcy8lM2QzHZMt2NyN1Nf3M1M4hhUQKkMP5XzvZUfU5rey6W1CiFAiT07cWpS5k8Er/E5CDGEGEIMIcY67ZSuuaqKUMnSdX3JutlZeievpZU1TZN5pbtPu90vN8rFMCGGEGNvFYwppWtKG5MfVCsjxBBiDLvQj45n0Wf9Q22xNej12VaM8dMqrSHzJq1NEGIMZXjxisqfVls+sD8+wF+n5+36NIQY6ySYGON9c5NiaFGEGEKMoUjLRRkhhhBDiLE147ATjZu89ggxhBhCMIb9LpBKqO8VC4939dcbniVIQgwhxlAkd2+zSWfZ8HA4/GfN0LCYuXJhzo35a4aEGEKMQXDnIR1PtwPnKh1vrfp7b//TM5ThYdCHhn6u0SfEEGKqEMLAdGp9/azUkXM1fk2vM+/uUbr7SAzP9eU0Wnh0wjWzMxP2KA2LKXNDgxBDiLFdVhcvEGIMZZg2yyYkP0Kw8IASQgwhhhDDrTuwtl/X54qKkUdHtAAAAABJRU5ErkJggg==" alt="seed 8019" class="thumb"></a></td>
+  <td class="seed">8019</td>
+  <td class="num">12</td>
+  <td class="num">2</td>
+  <td class="num">0</td>
+  <td class="num">404</td>
+  <td class="score good">95.00</td>
+  <td class="links"><a href="dungeon_20260620_034210_seed8019.txt" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed8019.txt">TXT</a> <a href="dungeon_20260620_034210_seed8019.png" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed8019.png">PNG</a> <a href="dungeon_20260620_034210_seed8019.json" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed8019.json">JSON</a></td>
+</tr>
+<tr class="detail-row" id="detail-row-0"><td colspan="8"><div class="detail-panel" id="detail-0">
+  <button class="close-detail" onclick="this.parentElement.classList.remove('open')">&times;</button>
+  <div class="detail-grid">
+    <div class="detail-section">
+      <h3>Seed &amp; Command</h3>
+      <div class="detail-row"><span class="dl">Seed</span><span class="dv mono">8019</span></div>
+      <div class="detail-row"><span class="dl">Command</span><span class="dv mono small">dungeon-gen generate \
+  --width 80 \
+  --height 60 \
+  --rooms 12 \
+  --seed 8019 \
+  --min-rooms 10 \
+  --max-dead-ends 2 \
+  --min-corridor-length 200 \
+  --json</span></div>
+      <div class="detail-row"><span class="dl">Size</span><span class="dv">80 &times; 60</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Score Breakdown</h3>
+      <div class="detail-row"><span class="dl">Rooms (12/10)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row"><span class="dl">Corridor (avg 36.73)</span><span class="dv">15.0/15</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends (0)</span><span class="dv">20.0/20</span></div>
+      <div class="detail-row"><span class="dl">Treasure (2)</span><span class="dv">10.0/15</span></div>
+      <div class="detail-row"><span class="dl">Coverage (31.1%)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row total"><span class="dl">Total</span><span class="dv">95.00/100</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Room / Corridor Stats</h3>
+      <div class="detail-row"><span class="dl">Rooms</span><span class="dv">12 (2 treasure)</span></div>
+      <div class="detail-row"><span class="dl">Corridors</span><span class="dv">11 (total 404 cells)</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends</span><span class="dv">0</span></div>
+      <div class="detail-row"><span class="dl">Map Coverage</span><span class="dv">31.1%</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>File Paths <span class="hint">(click to copy)</span></h3>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">TXT</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed8019.txt</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">PNG</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed8019.png</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">JSON</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed8019.json</span></div>
+    </div>
+  </div>
+</div></td></tr><tr class="row"
+ data-score="95.0" data-rooms="12" data-treasure="2"
+ data-deadends="0" data-corridor="331"
+ data-seed="15938" data-coverage="0.28" data-idx="1">
+  <td class="thumbcell"><a href="dungeon_20260620_034210_seed15938.png" target="_blank"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAIAAAB+RarbAAABcklEQVR4nO3bXY6CMBQF4MPJXYwv7WZI3A7pdkzYTH2Z3cw8TGJAqqlApfb4vVlIkVZuf7h2zjkoIcQQYggxhirFy/XJUX9eH3cIMVao3r7vM88cx7H0FcfJJeR6mBBj+EAxxmVhCKHZG/ber44ahBhCDCHGCtWbHF1jjMnH750MdTr9Fmoayw90e02JjmVoxV1/PHp8CDGEGNs4oWv5hr33W8aVStqLEEOIIcRYPVOL6bQnhHD7uO+3MhSQnLGFEIZhwNEIMYQYe3742s8Gzy4A8xIAbjx4xfcSQgwhxtCQnIGNEEOIsRKVTn9CtwVWJaslQzWSzfTuG3bzMbaGfdaNCDGGhuRsXBJiCDGEmO6l1MP8KJ35evrRbsYuw0GykuqC1n9LTWfCSav3fQgxhBhDKxLZij9dvMwK/Nl9e3hiGTaSsWTLvvFyCZWZbvUZOR45p+Unaa5DiCHEEGIMlSn9Qo8QY80nZqn3cPf9Zxra9ge0lHx5JkljxAAAAABJRU5ErkJggg==" alt="seed 15938" class="thumb"></a></td>
+  <td class="seed">15938</td>
+  <td class="num">12</td>
+  <td class="num">2</td>
+  <td class="num">0</td>
+  <td class="num">331</td>
+  <td class="score good">95.00</td>
+  <td class="links"><a href="dungeon_20260620_034210_seed15938.txt" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed15938.txt">TXT</a> <a href="dungeon_20260620_034210_seed15938.png" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed15938.png">PNG</a> <a href="dungeon_20260620_034210_seed15938.json" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed15938.json">JSON</a></td>
+</tr>
+<tr class="detail-row" id="detail-row-1"><td colspan="8"><div class="detail-panel" id="detail-1">
+  <button class="close-detail" onclick="this.parentElement.classList.remove('open')">&times;</button>
+  <div class="detail-grid">
+    <div class="detail-section">
+      <h3>Seed &amp; Command</h3>
+      <div class="detail-row"><span class="dl">Seed</span><span class="dv mono">15938</span></div>
+      <div class="detail-row"><span class="dl">Command</span><span class="dv mono small">dungeon-gen generate \
+  --width 80 \
+  --height 60 \
+  --rooms 12 \
+  --seed 15938 \
+  --min-rooms 10 \
+  --max-dead-ends 2 \
+  --min-corridor-length 200 \
+  --json</span></div>
+      <div class="detail-row"><span class="dl">Size</span><span class="dv">80 &times; 60</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Score Breakdown</h3>
+      <div class="detail-row"><span class="dl">Rooms (12/10)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row"><span class="dl">Corridor (avg 30.09)</span><span class="dv">15.0/15</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends (0)</span><span class="dv">20.0/20</span></div>
+      <div class="detail-row"><span class="dl">Treasure (2)</span><span class="dv">10.0/15</span></div>
+      <div class="detail-row"><span class="dl">Coverage (28.0%)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row total"><span class="dl">Total</span><span class="dv">95.00/100</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Room / Corridor Stats</h3>
+      <div class="detail-row"><span class="dl">Rooms</span><span class="dv">12 (2 treasure)</span></div>
+      <div class="detail-row"><span class="dl">Corridors</span><span class="dv">11 (total 331 cells)</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends</span><span class="dv">0</span></div>
+      <div class="detail-row"><span class="dl">Map Coverage</span><span class="dv">28.0%</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>File Paths <span class="hint">(click to copy)</span></h3>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">TXT</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed15938.txt</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">PNG</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed15938.png</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">JSON</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed15938.json</span></div>
+    </div>
+  </div>
+</div></td></tr><tr class="row"
+ data-score="95.0" data-rooms="12" data-treasure="2"
+ data-deadends="0" data-corridor="324"
+ data-seed="23857" data-coverage="0.2629" data-idx="2">
+  <td class="thumbcell"><a href="dungeon_20260620_034210_seed23857.png" target="_blank"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAIAAAB+RarbAAABc0lEQVR4nO3b4W2DMBAF4MfTrWOWsZR9vE4llnEWqlSk9goYUSU24NfvH05AYB93wSZDCAFKCDHmN/LH8087j49w7ws+XYxx59NpmhYtpRHaGQlD8/M+ciX12Cs755w321NKuCp7ZedxHN8ywi0RYggx5jfGR8g5lwK1D1bjoKWsOye5N3aoLz8Hh4oQQ4ghxBBiDFeyyHY1SgYhhhBDiCHEEGIIMVbv0Oun4nliYN3ecsaDEEOIIcQQYgxXsshnKaW55Y1ZjRBDiLF6h96Mw/mJ78SpQgPwjD8LCEMC3GaYepvBNNxBaU1n52ulCDLcwZH497fJTgcZuhBj/K5hvp6tE4pclibEGK7EV7JKpcvWtafv9TRCjKELx+8FQgwhhhBDiDHc2eb7UevflT6xyY0wIRjSsTB1dsrKQD/3cPzqxLk3fZ827k3DlfjIqhRohBhCDCHGzj6BXxNuDd4st9Orjn+Ua/DfAUIMIWb4/2ca+vYJzzV/wVJaFrsAAAAASUVORK5CYII=" alt="seed 23857" class="thumb"></a></td>
+  <td class="seed">23857</td>
+  <td class="num">12</td>
+  <td class="num">2</td>
+  <td class="num">0</td>
+  <td class="num">324</td>
+  <td class="score good">95.00</td>
+  <td class="links"><a href="dungeon_20260620_034210_seed23857.txt" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed23857.txt">TXT</a> <a href="dungeon_20260620_034210_seed23857.png" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed23857.png">PNG</a> <a href="dungeon_20260620_034210_seed23857.json" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed23857.json">JSON</a></td>
+</tr>
+<tr class="detail-row" id="detail-row-2"><td colspan="8"><div class="detail-panel" id="detail-2">
+  <button class="close-detail" onclick="this.parentElement.classList.remove('open')">&times;</button>
+  <div class="detail-grid">
+    <div class="detail-section">
+      <h3>Seed &amp; Command</h3>
+      <div class="detail-row"><span class="dl">Seed</span><span class="dv mono">23857</span></div>
+      <div class="detail-row"><span class="dl">Command</span><span class="dv mono small">dungeon-gen generate \
+  --width 80 \
+  --height 60 \
+  --rooms 12 \
+  --seed 23857 \
+  --min-rooms 10 \
+  --max-dead-ends 2 \
+  --min-corridor-length 200 \
+  --json</span></div>
+      <div class="detail-row"><span class="dl">Size</span><span class="dv">80 &times; 60</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Score Breakdown</h3>
+      <div class="detail-row"><span class="dl">Rooms (12/10)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row"><span class="dl">Corridor (avg 29.45)</span><span class="dv">15.0/15</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends (0)</span><span class="dv">20.0/20</span></div>
+      <div class="detail-row"><span class="dl">Treasure (2)</span><span class="dv">10.0/15</span></div>
+      <div class="detail-row"><span class="dl">Coverage (26.3%)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row total"><span class="dl">Total</span><span class="dv">95.00/100</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Room / Corridor Stats</h3>
+      <div class="detail-row"><span class="dl">Rooms</span><span class="dv">12 (2 treasure)</span></div>
+      <div class="detail-row"><span class="dl">Corridors</span><span class="dv">11 (total 324 cells)</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends</span><span class="dv">0</span></div>
+      <div class="detail-row"><span class="dl">Map Coverage</span><span class="dv">26.3%</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>File Paths <span class="hint">(click to copy)</span></h3>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">TXT</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed23857.txt</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">PNG</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed23857.png</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">JSON</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed23857.json</span></div>
+    </div>
+  </div>
+</div></td></tr><tr class="row"
+ data-score="100.0" data-rooms="12" data-treasure="3"
+ data-deadends="0" data-corridor="331"
+ data-seed="47614" data-coverage="0.3137" data-idx="3">
+  <td class="thumbcell"><a href="dungeon_20260620_034210_seed47614.png" target="_blank"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAIAAAB+RarbAAABlElEQVR4nOWbXY6DMAyEh5GvQy6DtNdBXKdSLpO+9Dh96GqX5W8DTUjofE+VoIbEiTO226ZtWyhhqIZwu69dcl9tdQPuui7+Zu89CmEA7l2IvLv1DnWzPe/ee0IMQgxCDEIMQgzDFQgh9hwZhuETBuycSyUHCDEIMSyVoUW1GEKIX40JBfMGhBjNWnq4yzlrJDGS9omEGIQYhBiWye5LAAzDMFECBVN/UQ8Tgks6LFbPHk24ldEGWSHEIMSwUnnpNQbs0uWlpSDEIMQgxCDEsEx2x5o5Mis+px1na/rp/Nz9MOOZmqQrfjYvckuaEIMQgxDDcE3Gqn6Xbjdck/EJsus8M1TDOeUuQgxCDMP1ee2FSGloOd5gEkXm1ekJZxarCTFs41pMuC/eSdiLvfn9xbJetRU8bAzYORfj4cU4cU4Fb9o/+Ns5WOsZ2LtP/RgPR1LQw8ewHEYnkayq4omdE4ETtiz6vv/+9GgqVVpuj3v/3Q4/1ubNzRgIMQgxDFfjNxxUu4ezRYQjP0cgxCDEaNT+ivcEInp/uFsKvhoAAAAASUVORK5CYII=" alt="seed 47614" class="thumb"></a></td>
+  <td class="seed">47614</td>
+  <td class="num">12</td>
+  <td class="num">3</td>
+  <td class="num">0</td>
+  <td class="num">331</td>
+  <td class="score good">100.00</td>
+  <td class="links"><a href="dungeon_20260620_034210_seed47614.txt" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed47614.txt">TXT</a> <a href="dungeon_20260620_034210_seed47614.png" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed47614.png">PNG</a> <a href="dungeon_20260620_034210_seed47614.json" target="_blank" class="flink" data-abs="D:\work\twpw\h041\batch\dungeon_20260620_034210_seed47614.json">JSON</a></td>
+</tr>
+<tr class="detail-row" id="detail-row-3"><td colspan="8"><div class="detail-panel" id="detail-3">
+  <button class="close-detail" onclick="this.parentElement.classList.remove('open')">&times;</button>
+  <div class="detail-grid">
+    <div class="detail-section">
+      <h3>Seed &amp; Command</h3>
+      <div class="detail-row"><span class="dl">Seed</span><span class="dv mono">47614</span></div>
+      <div class="detail-row"><span class="dl">Command</span><span class="dv mono small">dungeon-gen generate \
+  --width 80 \
+  --height 60 \
+  --rooms 12 \
+  --seed 47614 \
+  --min-rooms 10 \
+  --max-dead-ends 2 \
+  --min-corridor-length 200 \
+  --json</span></div>
+      <div class="detail-row"><span class="dl">Size</span><span class="dv">80 &times; 60</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Score Breakdown</h3>
+      <div class="detail-row"><span class="dl">Rooms (12/10)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row"><span class="dl">Corridor (avg 30.09)</span><span class="dv">15.0/15</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends (0)</span><span class="dv">20.0/20</span></div>
+      <div class="detail-row"><span class="dl">Treasure (3)</span><span class="dv">15.0/15</span></div>
+      <div class="detail-row"><span class="dl">Coverage (31.4%)</span><span class="dv">25.0/25</span></div>
+      <div class="detail-row total"><span class="dl">Total</span><span class="dv">100.00/100</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>Room / Corridor Stats</h3>
+      <div class="detail-row"><span class="dl">Rooms</span><span class="dv">12 (3 treasure)</span></div>
+      <div class="detail-row"><span class="dl">Corridors</span><span class="dv">11 (total 331 cells)</span></div>
+      <div class="detail-row"><span class="dl">Dead Ends</span><span class="dv">0</span></div>
+      <div class="detail-row"><span class="dl">Map Coverage</span><span class="dv">31.4%</span></div>
+    </div>
+    <div class="detail-section">
+      <h3>File Paths <span class="hint">(click to copy)</span></h3>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">TXT</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed47614.txt</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">PNG</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed47614.png</span></div>
+      <div class="detail-row path-row" onclick="copyPath(this)" title="Click to copy"><span class="dl">JSON</span><span class="dv mono small copyable">D:\work\twpw\h041\batch\dungeon_20260620_034210_seed47614.json</span></div>
+    </div>
+  </div>
+</div></td></tr>
+  </tbody>
+</table>
+<div class="copied-toast" id="copied-toast">Copied!</div>
+<script>
+(function () {
+  const tbody = document.querySelector('#gallery tbody');
+  const allRows = Array.from(tbody.querySelectorAll('tr'));
+  const dataRows = allRows.filter(r => r.classList.contains('row'));
+  let currentSort = { key: 'score', desc: true };
+
+  function getVal(row, key) {
+    const v = row.getAttribute('data-' + key);
+    if (v === null) return 0;
+    const n = parseFloat(v);
+    return isNaN(n) ? v : n;
+  }
+
+  function applyFilters() {
+    const minRooms = parseInt(document.getElementById('min-rooms').value) || 0;
+    const minScore = parseFloat(document.getElementById('min-score').value) || 0;
+    const maxDeRaw = document.getElementById('max-deadends').value;
+    const maxDead = maxDeRaw === '' ? null : parseInt(maxDeRaw);
+    dataRows.forEach(r => {
+      const rooms = parseFloat(r.getAttribute('data-rooms'));
+      const score = parseFloat(r.getAttribute('data-score'));
+      const de = parseFloat(r.getAttribute('data-deadends'));
+      const idx = r.getAttribute('data-idx');
+      const dr = document.getElementById('detail-row-' + idx);
+      const ok = rooms >= minRooms && score >= minScore && (maxDead === null || de <= maxDead);
+      r.style.display = ok ? '' : 'none';
+      if (dr) dr.style.display = (ok && dr.classList.contains('visible')) ? '' : 'none';
+    });
+  }
+
+  function sortRows() {
+    const { key, desc } = currentSort;
+    const pairs = [];
+    for (let i = 0; i < dataRows.length; i++) {
+      pairs.push({ row: dataRows[i], idx: dataRows[i].getAttribute('data-idx') });
+    }
+    pairs.sort((a, b) => {
+      const va = getVal(a.row, key);
+      const vb = getVal(b.row, key);
+      if (va < vb) return desc ? 1 : -1;
+      if (va > vb) return desc ? -1 : 1;
+      return 0;
+    });
+    pairs.forEach(p => {
+      tbody.appendChild(p.row);
+      const dr = document.getElementById('detail-row-' + p.idx);
+      if (dr) tbody.appendChild(dr);
+    });
+    document.querySelectorAll('.sort-btn').forEach(b => {
+      const sk = b.getAttribute('data-sort');
+      if (sk === key) {
+        b.classList.add('active');
+        b.textContent = b.textContent.replace(/[↑↓]/, '').trim() + (desc ? ' ↓' : ' ↑');
+      } else {
+        b.classList.remove('active');
+        b.textContent = b.textContent.replace(/[↑↓]/, '').trim();
+      }
+    });
+  }
+
+  dataRows.forEach(r => {
+    r.addEventListener('click', function(e) {
+      if (e.target.closest('a')) return;
+      const idx = r.getAttribute('data-idx');
+      const dr = document.getElementById('detail-row-' + idx);
+      const dp = document.getElementById('detail-' + idx);
+      if (!dr || !dp) return;
+      const wasOpen = dp.classList.contains('open');
+      document.querySelectorAll('.detail-panel.open').forEach(p => p.classList.remove('open'));
+      document.querySelectorAll('tr.detail-row.visible').forEach(tr => tr.classList.remove('visible'));
+      if (!wasOpen) {
+        dp.classList.add('open');
+        dr.classList.add('visible');
+        dr.style.display = '';
+      }
+    });
+  });
+
+  window.copyPath = function(el) {
+    const dv = el.querySelector('.dv');
+    if (!dv) return;
+    const text = dv.textContent.trim();
+    navigator.clipboard.writeText(text).then(() => {
+      const toast = document.getElementById('copied-toast');
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 1200);
+    });
+  };
+
+  document.querySelectorAll('.sort-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.getAttribute('data-sort');
+      if (currentSort.key === k) currentSort.desc = !currentSort.desc;
+      else { currentSort.key = k; currentSort.desc = (k !== 'deadends'); }
+      sortRows();
+    });
+  });
+
+  ['min-rooms', 'min-score', 'max-deadends'].forEach(id => {
+    document.getElementById(id).addEventListener('input', applyFilters);
+  });
+  document.getElementById('reset-filters').addEventListener('click', () => {
+    document.getElementById('min-rooms').value = 0;
+    document.getElementById('min-score').value = 0;
+    document.getElementById('max-deadends').value = '';
+    applyFilters();
+  });
+
+  sortRows();
+  applyFilters();
+})();
+</script>
+</body>
+</html>

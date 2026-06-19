@@ -117,6 +117,27 @@ def _print_saved(paths: dict[str, str | None], show: bool) -> None:
         console.print(f"[green]JSON saved:[/green] {paths['json']}")
 
 
+def _build_command_str(
+    width: int, height: int, rooms: int, seed: int | None,
+    min_rooms: int | None, max_dead_ends: int | None, min_corridor_length: int | None,
+    export_json_flag: bool, no_png: bool,
+) -> str:
+    parts = ["dungeon-gen generate", f"--width {width}", f"--height {height}", f"--rooms {rooms}"]
+    if seed is not None:
+        parts.append(f"--seed {seed}")
+    if min_rooms is not None:
+        parts.append(f"--min-rooms {min_rooms}")
+    if max_dead_ends is not None:
+        parts.append(f"--max-dead-ends {max_dead_ends}")
+    if min_corridor_length is not None:
+        parts.append(f"--min-corridor-length {min_corridor_length}")
+    if export_json_flag:
+        parts.append("--json")
+    if no_png:
+        parts.append("--no-png")
+    return " \\\n  ".join(parts)
+
+
 def _make_manifest_entry(
     idx: int,
     dungeon,
@@ -311,6 +332,7 @@ def generate(
                     GalleryItem(
                         seed=dungeon.seed,
                         score=quality.score,
+                        score_breakdown=quality.score_breakdown,
                         num_rooms=len(dungeon.rooms),
                         num_treasure=sum(
                             1 for r in dungeon.rooms if r.room_type == RoomType.TREASURE
@@ -318,12 +340,18 @@ def generate(
                         num_dead_ends=quality.num_dead_ends,
                         total_corridor_length=quality.total_corridor_length,
                         avg_corridor_length=quality.avg_corridor_length,
+                        num_corridors=len(dungeon.corridors),
                         map_coverage=quality.map_coverage,
                         width=dungeon.width,
                         height=dungeon.height,
                         txt_path=paths["txt"] or "",
                         png_path=paths["png"],
                         json_path=paths["json"],
+                        command=_build_command_str(
+                            width, height, rooms, dungeon.seed,
+                            min_rooms, max_dead_ends, min_corridor_length,
+                            export_json_flag, no_png,
+                        ),
                         dungeon=dungeon if not no_png else None,
                     )
                 )
@@ -339,11 +367,26 @@ def generate(
 
         generated_files: list[Path] = []
 
+        batch_meta: dict[str, Any] = {
+            "width": width,
+            "height": height,
+            "rooms": rooms,
+            "filters": {
+                "min_rooms": min_rooms,
+                "max_dead_ends": max_dead_ends,
+                "min_corridor_length": min_corridor_length,
+            },
+            "total_attempts": attempt,
+            "kept": kept_count,
+            "discarded": sum(discarded.values()),
+            "discard_reasons": dict(discarded.most_common()),
+        }
+
         if index and kept_entries:
             csv_path = base_output / f"_index_{ts_now}.csv"
             json_path = base_output / f"_index_{ts_now}.json"
             export_manifest_csv(kept_entries, csv_path)
-            export_manifest_json(kept_entries, json_path)
+            export_manifest_json(kept_entries, json_path, batch_meta=batch_meta)
             console.print(f"\n[cyan]Index CSV:[/cyan] {csv_path}")
             console.print(f"[cyan]Index JSON:[/cyan] {json_path}")
             generated_files += [csv_path, json_path]
@@ -378,6 +421,7 @@ def generate(
                 gallery_items,
                 gallery_path,
                 title=f"Dungeon Gallery {ts_now} ({kept_count} maps, {width}x{height})",
+                batch_meta=batch_meta,
             )
             console.print(f"[cyan]HTML Gallery:[/cyan] {gallery_path}")
             generated_files.append(gallery_path)

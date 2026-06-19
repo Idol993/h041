@@ -1,0 +1,84 @@
+{
+  "maps": [
+    {
+      "index": 1,
+      "seed": 8019,
+      "width": 80,
+      "height": 60,
+      "num_rooms": 12,
+      "num_treasure": 2,
+      "num_dead_ends": 0,
+      "total_corridor_length": 404,
+      "avg_corridor_length": 36.73,
+      "score": 95.0,
+      "map_coverage": 0.3115,
+      "txt_path": "batch\\dungeon_20260620_034210_seed8019.txt",
+      "png_path": "batch\\dungeon_20260620_034210_seed8019.png",
+      "json_path": "batch\\dungeon_20260620_034210_seed8019.json"
+    },
+    {
+      "index": 2,
+      "seed": 15938,
+      "width": 80,
+      "height": 60,
+      "num_rooms": 12,
+      "num_treasure": 2,
+      "num_dead_ends": 0,
+      "total_corridor_length": 331,
+      "avg_corridor_length": 30.09,
+      "score": 95.0,
+      "map_coverage": 0.28,
+      "txt_path": "batch\\dungeon_20260620_034210_seed15938.txt",
+      "png_path": "batch\\dungeon_20260620_034210_seed15938.png",
+      "json_path": "batch\\dungeon_20260620_034210_seed15938.json"
+    },
+    {
+      "index": 3,
+      "seed": 23857,
+      "width": 80,
+      "height": 60,
+      "num_rooms": 12,
+      "num_treasure": 2,
+      "num_dead_ends": 0,
+      "total_corridor_length": 324,
+      "avg_corridor_length": 29.45,
+      "score": 95.0,
+      "map_coverage": 0.2629,
+      "txt_path": "batch\\dungeon_20260620_034210_seed23857.txt",
+      "png_path": "batch\\dungeon_20260620_034210_seed23857.png",
+      "json_path": "batch\\dungeon_20260620_034210_seed23857.json"
+    },
+    {
+      "index": 4,
+      "seed": 47614,
+      "width": 80,
+      "height": 60,
+      "num_rooms": 12,
+      "num_treasure": 3,
+      "num_dead_ends": 0,
+      "total_corridor_length": 331,
+      "avg_corridor_length": 30.09,
+      "score": 100.0,
+      "map_coverage": 0.3137,
+      "txt_path": "batch\\dungeon_20260620_034210_seed47614.txt",
+      "png_path": "batch\\dungeon_20260620_034210_seed47614.png",
+      "json_path": "batch\\dungeon_20260620_034210_seed47614.json"
+    }
+  ],
+  "batch_meta": {
+    "width": 80,
+    "height": 60,
+    "rooms": 12,
+    "filters": {
+      "min_rooms": 10,
+      "max_dead_ends": 2,
+      "min_corridor_length": 200
+    },
+    "total_attempts": 6,
+    "kept": 4,
+    "discarded": 2,
+    "discard_reasons": {
+      "rooms<10 (2)": 2
+    }
+  }
+}

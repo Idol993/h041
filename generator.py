@@ -332,6 +332,7 @@ class DungeonQuality:
     room_area_avg: float
     map_coverage: float
     score: float
+    score_breakdown: dict[str, float] = field(default_factory=dict)
 
 
 def _count_dead_ends(
@@ -373,12 +374,12 @@ def evaluate_quality(
         unique_corridor += len(c.cells - corridor_overlap)
     map_coverage = (room_area_total + unique_corridor) / total_area if total_area > 0 else 0.0
 
-    score = 0.0
-    score += min(num_rooms / 10.0, 1.0) * 25.0
-    score += min(avg_corridor_length / 10.0, 1.0) * 15.0
-    score += max(0.0, 1.0 - num_dead_ends / max(1, num_rooms * 2)) * 20.0
-    score += min(num_treasure / 3.0, 1.0) * 15.0
-    score += min(map_coverage / 0.25, 1.0) * 25.0
+    s_rooms = min(num_rooms / 10.0, 1.0) * 25.0
+    s_corridor = min(avg_corridor_length / 10.0, 1.0) * 15.0
+    s_dead_ends = max(0.0, 1.0 - num_dead_ends / max(1, num_rooms * 2)) * 20.0
+    s_treasure = min(num_treasure / 3.0, 1.0) * 15.0
+    s_coverage = min(map_coverage / 0.25, 1.0) * 25.0
+    score = s_rooms + s_corridor + s_dead_ends + s_treasure + s_coverage
 
     return DungeonQuality(
         num_rooms=num_rooms,
@@ -391,6 +392,13 @@ def evaluate_quality(
         room_area_avg=round(room_area_avg, 2),
         map_coverage=round(map_coverage, 4),
         score=round(score, 2),
+        score_breakdown={
+            "rooms": round(s_rooms, 2),
+            "corridor": round(s_corridor, 2),
+            "dead_ends": round(s_dead_ends, 2),
+            "treasure": round(s_treasure, 2),
+            "coverage": round(s_coverage, 2),
+        },
     )
 
 
